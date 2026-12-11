@@ -56,7 +56,7 @@ class HabitIn(BaseModel):
 
     @field_validator("name")
     @classmethod
-    def name_not_blank(cls, v: str) -> str:
+    def validate_name(cls, v: str) -> str:
         v = v.strip()
         if not v:
             raise ValueError("name must not be empty or whitespace")
@@ -71,13 +71,14 @@ class CheckinIn(BaseModel):
     @field_validator("day")
     @classmethod
     def day_is_iso_date(cls, v: str) -> str:
-        v = v.strip()
+        # fromisoformat alone also accepts "20260922" and "2026-W39-2"; the regex pins the
+        # API to the canonical YYYY-MM-DD form.
         if not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", v):
             raise ValueError("day must be an ISO date in YYYY-MM-DD format")
         try:
             date.fromisoformat(v)
         except ValueError:
-            raise ValueError("day must be a real calendar date (YYYY-MM-DD)") from None
+            raise ValueError("day must be a real calendar date") from None
         return v
 
 
