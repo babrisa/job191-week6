@@ -1,3 +1,5 @@
+from datetime import date, timedelta
+
 from fastapi.testclient import TestClient
 
 from main import app
@@ -25,3 +27,37 @@ def test_checkin_flow():
 def test_checkin_unknown_habit_404():
     r = client.post("/habits/99999/checkin", json={"day": "2026-09-22"})
     assert r.status_code == 404
+
+
+def _habit_with_days(offsets):
+    hid = client.post("/habits", json={"name": "Streak"}).json()["id"]
+    for off in offsets:
+        day = (date.today() - timedelta(days=off)).isoformat()
+        client.post(f"/habits/{hid}/checkin", json={"day": day})
+    return hid
+
+
+def test_streak_consecutive_days_including_today():
+    hid = _habit_with_days([0, 1, 2])
+    r = client.get(f"/habits/{hid}/streak")
+    assert r.status_code == 200
+    assert r.json() == {"habit_id": hid, "streak": 3}
+
+
+def test_streak_stops_at_gap_and_ignores_duplicates():
+    hid = _habit_with_days([0, 0, 1, 3, 4])
+    assert client.get(f"/habits/{hid}/streak").json()["streak"] == 2
+
+
+def test_streak_zero_without_checkin_today():
+    hid = _habit_with_days([1, 2])
+    assert client.get(f"/habits/{hid}/streak").json()["streak"] == 0
+
+
+def test_streak_no_checkins_is_zero():
+    hid = _habit_with_days([])
+    assert client.get(f"/habits/{hid}/streak").json()["streak"] == 0
+
+
+def test_streak_unknown_habit_404():
+    assert client.get("/habits/99999/streak").status_code == 404
