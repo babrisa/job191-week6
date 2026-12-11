@@ -1,3 +1,4 @@
+import pytest
 from fastapi.testclient import TestClient
 
 from main import app
@@ -27,11 +28,17 @@ def test_checkin_unknown_habit_404():
     assert r.status_code == 404
 
 
-def test_create_habit_empty_name_422():
-    for name in ["", "   "]:
-        r = client.post("/habits", json={"name": name})
-        assert r.status_code == 422
-        assert "name must not be empty" in r.text
+@pytest.mark.parametrize("name", ["", "   ", "\t\n"])
+def test_create_habit_blank_name_422(name):
+    r = client.post("/habits", json={"name": name})
+    assert r.status_code == 422
+    assert "name must not be empty" in r.text
+
+
+def test_create_habit_too_long_name_422():
+    r = client.post("/habits", json={"name": "x" * 101})
+    assert r.status_code == 422
+    assert "at most 100 characters" in r.text
 
 
 def test_create_habit_strips_name():
@@ -40,10 +47,27 @@ def test_create_habit_strips_name():
     assert r.json()["name"] == "Meditate"
 
 
-def test_checkin_malformed_day_422():
+@pytest.mark.parametrize(
+    "day",
+    [
+        "",
+        "tomorrow",
+        "2026-13-01",
+        "2026-02-30",
+        "22-09-2026",
+        "20260922",
+        "2026-9-22",
+        "\u0662\u0660\u0662\u0666-09-22",  # non-ASCII digits (\d matched these)
+    ],
+)
+def test_checkin_malformed_day_422(day):
     hid = client.post("/habits", json={"name": "Journal"}).json()["id"]
-    for day in ["", "tomorrow", "2026-13-01", "2026-02-30", "22-09-2026", "20260922"]:
-        r = client.post(f"/habits/{hid}/checkin", json={"day": day})
-        assert r.status_code == 422, day
-        assert "day must be" in r.text
+    r = client.post(f"/habits/{hid}/checkin", json={"day": day})
+    assert r.status_code == 422
+    assert "day must be" in r.text
     assert client.get(f"/habits/{hid}/checkins").json() == []
+
+
+def test_checkin_valid_leap_day_accepted():
+    hid = client.post("/habits", json={"name": "Leap"}).json()["id"]
+    assert client.post(f"/habits/{hid}/checkin", json={"day": "2028-02-29"}).status_code == 200

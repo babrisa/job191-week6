@@ -48,6 +48,9 @@ def init_db() -> None:
 init_db()
 
 
+MAX_NAME_LEN = 100
+
+
 class HabitIn(BaseModel):
     name: str
 
@@ -57,6 +60,8 @@ class HabitIn(BaseModel):
         v = v.strip()
         if not v:
             raise ValueError("name must not be empty or whitespace")
+        if len(v) > MAX_NAME_LEN:
+            raise ValueError(f"name must be at most {MAX_NAME_LEN} characters")
         return v
 
 
@@ -67,7 +72,7 @@ class CheckinIn(BaseModel):
     @classmethod
     def day_is_iso_date(cls, v: str) -> str:
         v = v.strip()
-        if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", v):
+        if not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", v):
             raise ValueError("day must be an ISO date in YYYY-MM-DD format")
         try:
             date.fromisoformat(v)
