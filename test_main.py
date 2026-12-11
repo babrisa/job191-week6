@@ -29,34 +29,58 @@ def test_checkin_unknown_habit_404():
     assert r.status_code == 404
 
 
-def _habit_with_days(offsets):
+AS_OF = date(2026, 3, 1)  # fixed reference day: deterministic, crosses a month boundary
+
+
+def _habit_with_days(offsets, ref=AS_OF):
     hid = client.post("/habits", json={"name": "Streak"}).json()["id"]
     for off in offsets:
-        day = (date.today() - timedelta(days=off)).isoformat()
-        client.post(f"/habits/{hid}/checkin", json={"day": day})
+        day = (ref - timedelta(days=off)).isoformat()
+        assert client.post(f"/habits/{hid}/checkin", json={"day": day}).status_code == 200
     return hid
 
 
-def test_streak_consecutive_days_including_today():
-    hid = _habit_with_days([0, 1, 2])
-    r = client.get(f"/habits/{hid}/streak")
+def _streak(hid, ref=AS_OF):
+    r = client.get(f"/habits/{hid}/streak", params={"as_of": ref.isoformat()})
     assert r.status_code == 200
-    assert r.json() == {"habit_id": hid, "streak": 3}
+    return r.json()["streak"]
+
+
+def test_streak_consecutive_days_across_month_boundary():
+    hid = _habit_with_days([0, 1, 2])  # Mar 1, Feb 28, Feb 27
+    assert _streak(hid) == 3
 
 
 def test_streak_stops_at_gap_and_ignores_duplicates():
     hid = _habit_with_days([0, 0, 1, 3, 4])
-    assert client.get(f"/habits/{hid}/streak").json()["streak"] == 2
+    assert _streak(hid) == 2
 
 
-def test_streak_zero_without_checkin_today():
+def test_streak_zero_without_checkin_on_reference_day():
     hid = _habit_with_days([1, 2])
-    assert client.get(f"/habits/{hid}/streak").json()["streak"] == 0
+    assert _streak(hid) == 0
+
+
+def test_streak_ignores_future_checkins():
+    hid = _habit_with_days([-1, 0])
+    assert _streak(hid) == 1
 
 
 def test_streak_no_checkins_is_zero():
     hid = _habit_with_days([])
-    assert client.get(f"/habits/{hid}/streak").json()["streak"] == 0
+    assert _streak(hid) == 0
+
+
+def test_streak_defaults_to_today():
+    hid = _habit_with_days([0, 1], ref=date.today())
+    r = client.get(f"/habits/{hid}/streak")
+    assert r.status_code == 200
+    assert r.json() == {"habit_id": hid, "streak": 2, "as_of": date.today().isoformat()}
+
+
+def test_streak_rejects_malformed_as_of():
+    hid = _habit_with_days([])
+    assert client.get(f"/habits/{hid}/streak", params={"as_of": "yesterday"}).status_code == 422
 
 
 def test_streak_unknown_habit_404():
