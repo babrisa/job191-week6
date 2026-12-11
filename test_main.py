@@ -33,6 +33,7 @@ AS_OF = date(2026, 3, 1)  # fixed reference day: deterministic, crosses a month 
 
 
 def _habit_with_days(offsets, ref=AS_OF):
+    """Create a habit with check-ins `offsets` days before `ref` (negative = after)."""
     hid = client.post("/habits", json={"name": "Streak"}).json()["id"]
     for off in offsets:
         day = (ref - timedelta(days=off)).isoformat()
@@ -85,3 +86,17 @@ def test_streak_rejects_malformed_as_of():
 
 def test_streak_unknown_habit_404():
     assert client.get("/habits/99999/streak").status_code == 404
+
+
+def test_streak_across_leap_day_and_year_boundary():
+    hid = _habit_with_days([0, 1, 2], ref=date(2024, 3, 1))  # Mar 1, Feb 29, Feb 28
+    assert _streak(hid, ref=date(2024, 3, 1)) == 3
+    hid2 = _habit_with_days([0, 1], ref=date(2027, 1, 1))  # Jan 1, Dec 31
+    assert _streak(hid2, ref=date(2027, 1, 1)) == 2
+
+
+def test_streak_is_per_habit():
+    a = _habit_with_days([0, 1, 2])
+    b = _habit_with_days([0])
+    assert _streak(a) == 3
+    assert _streak(b) == 1

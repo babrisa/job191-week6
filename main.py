@@ -110,8 +110,9 @@ def get_streak(habit_id: int, as_of: date | None = None):
         except ValueError:
             continue  # ignore malformed stored days
     streak = 0
-    current = as_of or date.today()
+    ref = as_of or date.today()
+    current = ref
     while current in days:
         streak += 1
         current -= timedelta(days=1)
-    return {"habit_id": habit_id, "streak": streak, "as_of": (as_of or date.today()).isoformat()}
+    return {"habit_id": habit_id, "streak": streak, "as_of": ref.isoformat()}
