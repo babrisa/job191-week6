@@ -10,12 +10,14 @@ Test:
     pytest
 """
 
+import re
 import sqlite3
 from contextlib import closing
+from datetime import date
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, field_validator
 
 DB_PATH = Path(__file__).parent / "habits.db"
 
@@ -46,12 +48,38 @@ def init_db() -> None:
 init_db()
 
 
+MAX_NAME_LEN = 100
+
+
 class HabitIn(BaseModel):
     name: str
+
+    @field_validator("name")
+    @classmethod
+    def validate_name(cls, v: str) -> str:
+        v = v.strip()
+        if not v:
+            raise ValueError("name must not be empty or whitespace")
+        if len(v) > MAX_NAME_LEN:
+            raise ValueError(f"name must be at most {MAX_NAME_LEN} characters")
+        return v
 
 
 class CheckinIn(BaseModel):
     day: str  # ISO date, e.g. "2026-09-22"
+
+    @field_validator("day")
+    @classmethod
+    def day_is_iso_date(cls, v: str) -> str:
+        # fromisoformat alone also accepts "20260922" and "2026-W39-2"; the regex pins the
+        # API to the canonical YYYY-MM-DD form.
+        if not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", v):
+            raise ValueError("day must be an ISO date in YYYY-MM-DD format")
+        try:
+            date.fromisoformat(v)
+        except ValueError:
+            raise ValueError("day must be a real calendar date") from None
+        return v
 
 
 @app.post("/habits")
