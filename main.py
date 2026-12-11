@@ -12,6 +12,7 @@ Test:
 
 import sqlite3
 from contextlib import closing
+from datetime import date, timedelta
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
@@ -87,3 +88,31 @@ def list_checkins(habit_id: int):
             "SELECT day FROM checkins WHERE habit_id = ? ORDER BY day", (habit_id,)
         ).fetchall()
     return [r["day"] for r in rows]
+
+
+@app.get("/habits/{habit_id}/streak")
+def get_streak(habit_id: int, as_of: date | None = None):
+    """Consecutive check-in days ending on `as_of` (default: server's today).
+
+    The streak is 0 if there is no check-in on `as_of` itself.
+    """
+    with closing(get_db()) as conn:
+        habit = conn.execute("SELECT id FROM habits WHERE id = ?", (habit_id,)).fetchone()
+        if habit is None:
+            raise HTTPException(status_code=404, detail="unknown habit")
+        rows = conn.execute(
+            "SELECT DISTINCT day FROM checkins WHERE habit_id = ?", (habit_id,)
+        ).fetchall()
+    days = set()
+    for r in rows:
+        try:
+            days.add(date.fromisoformat(r["day"]))
+        except ValueError:
+            continue  # ignore malformed stored days
+    streak = 0
+    ref = as_of or date.today()
+    current = ref
+    while current in days:
+        streak += 1
+        current -= timedelta(days=1)
+    return {"habit_id": habit_id, "streak": streak, "as_of": ref.isoformat()}
