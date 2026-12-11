@@ -20,3 +20,12 @@ uvicorn main:app --reload   # http://localhost:8000  (docs at /docs)
 - `main.py` — the app
 - `test_main.py` — pytest suite
 - `docs/TASKS.md` — the two features to implement
+
+## Guardrails
+```bash
+pip install -r requirements.txt -r requirements-dev.txt
+make check          # ruff check . && black --check . && pytest -q
+make format         # ruff --fix + black
+```
+CI (`.github/workflows/ci.yml`) runs the same three checks on every push to `main` and every PR.
+See `writeup.md` for the PRs, the AI reviews (`ai-reviews/`) and the human-vs-AI comparison.
